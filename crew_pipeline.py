@@ -178,20 +178,20 @@ def _run_crewai(topic: str) -> dict:
 
 
 def _kickoff_with_retry(crew, attempts: int = 4):
-    """Run the crew, waiting and retrying when the provider rate limit is hit."""
+    """Run the crew, retrying on rate limits and malformed tool-call responses."""
     for attempt in range(1, attempts + 1):
         try:
             return crew.kickoff()
         except Exception as exc:
-                        message = str(exc).lower()
-        is_retryable = (
+            message = str(exc).lower()
+            is_retryable = (
                 "rate limit" in message
                 or "ratelimit" in type(exc).__name__.lower()
                 or "tool_use_failed" in message
             )
-        if not is_retryable or attempt == attempts:
+            if not is_retryable or attempt == attempts:
                 raise
-        time.sleep(20 * attempt)  # wait 20s, then 40s, then 60s
+            time.sleep(20 * attempt)  # wait 20s, then 40s, then 60s
 
 
 def _raw(task) -> str:
