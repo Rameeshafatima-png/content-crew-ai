@@ -50,7 +50,10 @@ def run_pipeline(topic: str) -> dict:
 def _run_crewai(topic: str) -> dict:
     from crewai import LLM, Agent, Crew, Process, Task
 
-    llm = LLM(model=os.getenv("MODEL_NAME", DEFAULT_MODEL), temperature=0.4)
+    model_name = os.getenv("MODEL_NAME", DEFAULT_MODEL).strip()
+    if "/" not in model_name:
+        model_name = f"groq/{model_name}"
+    llm = LLM(model=model_name, temperature=0.4)
 
     researcher = Agent(
         role="Research Agent",
