@@ -13,10 +13,11 @@ CrewAI is imported lazily, so the web app and the test suite run in
 from __future__ import annotations
 
 import os
+import time
 from datetime import datetime, timezone
 
 MAX_TOPIC_LENGTH = 200
-DEFAULT_MODEL = "groq/llama-3.3-70b-versatile"
+DEFAULT_MODEL = "groq/openai/gpt-oss-120b"
 
 
 def has_api_key() -> bool:
@@ -47,13 +48,21 @@ def run_pipeline(topic: str) -> dict:
 # --------------------------------------------------------------------------- #
 # Live mode: CrewAI agents
 # --------------------------------------------------------------------------- #
-def _run_crewai(topic: str) -> dict:
-    from crewai import LLM, Agent, Crew, Process, Task
-
+def _resolve_model_name() -> str:
     model_name = os.getenv("MODEL_NAME", DEFAULT_MODEL).strip()
     if "/" not in model_name:
         model_name = f"groq/{model_name}"
-    llm = LLM(model=model_name, temperature=0.4)
+    return model_name
+
+
+def _run_crewai(topic: str) -> dict:
+    from crewai import LLM, Agent, Crew, Process, Task
+
+    llm = LLM(
+        model=_resolve_model_name(),
+        temperature=0.4,
+        max_tokens=1200,  # smaller outputs use fewer tokens per request
+    )
 
     researcher = Agent(
         role="Research Agent",
@@ -123,7 +132,7 @@ def _run_crewai(topic: str) -> dict:
     writing_task = Task(
         description=(
             f"Write a complete article about '{topic}' following the outline. Use an "
-            "introduction, a heading for each section, a conclusion, and 600-900 words in total. "
+            "introduction, a heading for each section, a conclusion, and 400-500 words in total. "
             "Base every claim on the research brief."
         ),
         expected_output="A markdown article with a title, section headings and a conclusion.",
@@ -157,7 +166,7 @@ def _run_crewai(topic: str) -> dict:
         process=Process.sequential,
         verbose=False,
     )
-    crew.kickoff()
+    _kickoff_with_retry(crew)
 
     return {
         "research": _raw(research_task),
@@ -166,6 +175,18 @@ def _run_crewai(topic: str) -> dict:
         "review": _raw(editing_task),
         "seo": _raw(seo_task),
     }
+
+
+def _kickoff_with_retry(crew, attempts: int = 4):
+    """Run the crew, waiting and retrying when the provider rate limit is hit."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return crew.kickoff()
+        except Exception as exc:
+            is_rate_limit = "rate limit" in str(exc).lower() or "ratelimit" in type(exc).__name__.lower()
+            if not is_rate_limit or attempt == attempts:
+                raise
+            time.sleep(20 * attempt)  # wait 20s, then 40s, then 60s
 
 
 def _raw(task) -> str:
