@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import time
+import re
 from datetime import datetime, timezone
 
 MAX_TOPIC_LENGTH = 200
@@ -61,7 +62,7 @@ def _run_crewai(topic: str) -> dict:
     llm = LLM(
         model=_resolve_model_name(),
         temperature=0.4,
-        max_tokens=1200,  # smaller outputs use fewer tokens per request
+        max_tokens=700,  # smaller outputs use fewer tokens per request
     )
 
     researcher = Agent(
@@ -177,21 +178,20 @@ def _run_crewai(topic: str) -> dict:
     }
 
 
-def _kickoff_with_retry(crew, attempts: int = 4):
-    """Run the crew, retrying on rate limits and malformed tool-call responses."""
+def _kickoff_with_retry(crew, attempts: int = 6):
+    """Retry on rate limits and malformed tool-call responses, using Groq's suggested wait."""
     for attempt in range(1, attempts + 1):
         try:
             return crew.kickoff()
         except Exception as exc:
-            message = str(exc).lower()
-            is_retryable = (
-                "rate limit" in message
-                or "ratelimit" in type(exc).__name__.lower()
-                or "tool_use_failed" in message
-            )
-            if not is_retryable or attempt == attempts:
+            lowered = str(exc).lower()
+            is_rate_limit = "rate limit" in lowered or "ratelimit" in type(exc).__name__.lower()
+            is_tool_error = "tool_use_failed" in lowered
+            if not (is_rate_limit or is_tool_error) or attempt == attempts:
                 raise
-            time.sleep(20 * attempt)  # wait 20s, then 40s, then 60s
+            match = re.search(r"try again in ([\d.]+)s", lowered)
+            wait_seconds = float(match.group(1)) + 5 if match else 30
+            time.sleep(wait_seconds)
 
 
 def _raw(task) -> str:
