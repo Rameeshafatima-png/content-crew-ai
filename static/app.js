@@ -1,0 +1,315 @@
+(function () {
+  "use strict";
+
+  const form = document.getElementById("topic-form");
+  const input = document.getElementById("topic");
+  const button = document.getElementById("generate-btn");
+  const errorBox = document.getElementById("error");
+  const progress = document.getElementById("progress");
+  const results = document.getElementById("results");
+  const panel = document.getElementById("panel");
+  const steps = Array.from(document.querySelectorAll(".step"));
+  const tabs = Array.from(document.querySelectorAll(".tab"));
+  const copyBtn = document.getElementById("copy-btn");
+  const downloadBtn = document.getElementById("download-btn");
+  const resultTitle = document.getElementById("result-title");
+  const resultMeta = document.getElementById("result-meta");
+  const chips = Array.from(document.querySelectorAll(".chip"));
+
+  let data = null;
+  let activeTab = "report";
+  let stepTimer = null;
+  let stepIndex = 0;
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function inlineFormat(text) {
+    return text
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*(.+?)\*/g, "<em>$1</em>")
+      .replace(/`(.+?)`/g, "<code>$1</code>");
+  }
+
+  function renderMarkdown(markdown) {
+    const lines = String(markdown || "").split("\n");
+    let html = "";
+    let list = null;
+
+    for (const raw of lines) {
+      const line = escapeHtml(raw.trimEnd());
+
+      const heading = line.match(/^(#{1,4})\s+(.*)$/);
+      const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+      const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+
+      if (bullet || numbered) {
+        const type = bullet ? "ul" : "ol";
+
+        if (list !== type) {
+          if (list) html += `</${list}>`;
+          html += `<${type}>`;
+          list = type;
+        }
+
+        html += `<li>${inlineFormat((bullet || numbered)[1])}</li>`;
+        continue;
+      }
+
+      if (list) {
+        html += `</${list}>`;
+        list = null;
+      }
+
+      if (heading) {
+        const level = Math.min(heading[1].length + 1, 6);
+        html += `<h${level}>${inlineFormat(heading[2])}</h${level}>`;
+      } else if (/^---+$/.test(line.trim())) {
+        html += "<hr>";
+      } else if (line.trim()) {
+        html += `<p>${inlineFormat(line)}</p>`;
+      }
+    }
+
+    if (list) html += `</${list}>`;
+
+    return html;
+  }
+
+  function showError(message) {
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+  }
+
+  function toast(message) {
+    const element = document.createElement("div");
+    element.className = "toast";
+    element.textContent = message;
+    document.body.appendChild(element);
+
+    setTimeout(() => element.remove(), 2500);
+  }
+
+  function updateSteps() {
+    steps.forEach((step, index) => {
+      step.classList.toggle("active", index === stepIndex);
+      step.classList.toggle("done", index < stepIndex);
+
+      const status = step.querySelector(".step-status");
+
+      if (status) {
+        status.textContent =
+          index < stepIndex
+            ? "Complete"
+            : index === stepIndex
+            ? "Working"
+            : "Waiting";
+      }
+    });
+  }
+
+  function startProgress() {
+    progress.hidden = false;
+    results.hidden = true;
+
+    stepIndex = 0;
+    updateSteps();
+
+    clearInterval(stepTimer);
+
+    stepTimer = setInterval(() => {
+      if (stepIndex < steps.length - 1) {
+        stepIndex++;
+        updateSteps();
+      }
+    }, 6500);
+  }
+
+  function stopProgress(success) {
+    clearInterval(stepTimer);
+
+    if (success) {
+      steps.forEach((step) => {
+        step.classList.remove("active");
+        step.classList.add("done");
+
+        const status = step.querySelector(".step-status");
+        if (status) status.textContent = "Complete";
+      });
+    }
+
+    progress.hidden = true;
+  }
+
+  function getContent(key) {
+    if (!data) return "";
+
+    if (key === "report") {
+      return data.report || "";
+    }
+
+    return data[key] || "";
+  }
+
+  function showTab(key) {
+    activeTab = key;
+
+    tabs.forEach((tab) => {
+      const isActive = tab.dataset.tab === key;
+
+      tab.classList.toggle("active", isActive);
+      tab.setAttribute("aria-selected", String(isActive));
+    });
+
+    const content = getContent(key);
+
+    panel.innerHTML = content
+      ? renderMarkdown(content)
+      : "<p>No content available for this section.</p>";
+  }
+
+  function renderResults(payload) {
+    data = payload;
+
+    resultTitle.textContent = payload.topic || "Your report";
+
+    const time = payload.generated_at
+      ? new Date(payload.generated_at).toLocaleString()
+      : new Date().toLocaleString();
+
+    const mode =
+      payload.mode === "live"
+        ? "Generated by live AI agents"
+        : "Demo output";
+
+    resultMeta.textContent = `${mode} · ${time}`;
+
+    results.hidden = false;
+    showTab("report");
+
+    results.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+  }
+
+  // Suggested topics
+  chips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      input.value = chip.dataset.topic;
+      input.focus();
+    });
+  });
+
+  // Report tabs
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      showTab(tab.dataset.tab);
+    });
+  });
+
+  // Copy current section
+  copyBtn.addEventListener("click", async () => {
+    const text = getContent(activeTab);
+
+    if (!text) {
+      toast("No content available to copy.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Section copied successfully!");
+    } catch (error) {
+      toast("Copy failed. Please try downloading.");
+    }
+  });
+
+  // Download complete report
+  downloadBtn.addEventListener("click", () => {
+    if (!data) return;
+
+    const name =
+      (data.topic || "report")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "report";
+
+    const blob = new Blob(
+      [getContent("report")],
+      { type: "text/markdown;charset=utf-8" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+
+    anchor.href = url;
+    anchor.download = `${name}.md`;
+
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+
+    URL.revokeObjectURL(url);
+
+    toast("Report downloaded!");
+  });
+
+  // Generate content using existing Flask API
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const topic = input.value.trim();
+    errorBox.hidden = true;
+
+    if (!topic) {
+      showError("Please enter a topic first.");
+      input.focus();
+      return;
+    }
+
+    button.disabled = true;
+    button.querySelector("span").textContent = "Your crew is working…";
+
+    startProgress();
+
+    try {
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ topic })
+      });
+
+      const payload = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          payload.error || `Request failed (HTTP ${response.status}).`
+        );
+      }
+
+      stopProgress(true);
+      renderResults(payload);
+
+    } catch (error) {
+      stopProgress(false);
+
+      showError(
+        error.message || "Something went wrong. Please try again."
+      );
+
+    } finally {
+      button.disabled = false;
+      button.querySelector("span").textContent = "Generate content";
+    }
+  });
+
+})();

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Content Crew AI — Research and content creation workspace.">
+  <title>Content Crew — AI Workspace</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-mark">C<span>✳</span></span>
+        <span>content<span class="brand-light">crew</span></span>
+      </a>
+
+      <div class="workspace-label">WORKSPACE</div>
+      <a class="side-link active" href="#workspace"><span class="side-icon">⌂</span> Overview</a>
+      <a class="side-link" href="#agents"><span class="side-icon">◈</span> AI Agents <span class="side-count">05</span></a>
+      <a class="side-link" href="#results"><span class="side-icon">▤</span> Reports</a>
+
+      <div class="sidebar-bottom">
+        <div class="help-card">
+          <div class="help-icon">✦</div>
+          <strong>Your AI writing team</strong>
+          <p>Research smarter. Create better content.</p>
+        </div>
+        <div class="profile">
+          <div class="avatar">CC</div>
+          <div><strong>Content Crew</strong><small>AI Workspace</small></div>
+          <span class="profile-dots">···</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area" id="workspace">
+      <header class="topbar">
+        <div class="breadcrumb">Workspace <span>/</span> <strong>Overview</strong></div>
+        <div class="topbar-right">
+          <span class="secure-label"><i></i> Workspace active</span>
+          <span class="top-avatar">CC</span>
+        </div>
+      </header>
+
+      <div class="page-content">
+        <section class="welcome-row">
+          <div class="welcome-text">
+            <div class="eyebrow"><span class="eyebrow-line"></span> AI CONTENT WORKSPACE</div>
+            <h1>Ideas into <span>impactful content.</span></h1>
+            <p class="welcome-copy">
+              Your intelligent research and writing team, working together
+              to turn ideas into thoughtful, publication-ready content.
+            </p>
+            <div class="hero-tags">
+              <span><i></i> 5 AI specialists</span>
+              <span>✦ One connected workflow</span>
+            </div>
+          </div>
+
+          <div class="welcome-art" aria-hidden="true">
+            <div class="art-orbit orbit-one"></div>
+            <div class="art-orbit orbit-two"></div>
+            <div class="art-orbit orbit-three"></div>
+            <div class="art-core">✳</div>
+            <span class="art-node node-a">R</span>
+            <span class="art-node node-b">W</span>
+            <span class="art-node node-c">S</span>
+            <span class="art-node node-d">✦</span>
+          </div>
+        </section>
+
+        <section class="workspace-grid">
+          <div class="primary-column">
+            <section class="panel create-panel">
+              <div class="panel-heading">
+                <div>
+                  <div class="section-kicker">START A NEW PROJECT</div>
+                  <h2>What are we creating today?</h2>
+                  <p>Enter a topic and let your AI crew handle the workflow.</p>
+                </div>
+                <span class="step-pill">01 <span>/ 01</span></span>
+              </div>
+
+              <form id="topic-form" novalidate>
+                <label for="topic">YOUR TOPIC OR SUBJECT</label>
+
+                <div class="topic-input-wrap">
+                  <span class="input-symbol">⌕</span>
+                  <input
+                    id="topic"
+                    name="topic"
+                    type="text"
+                    maxlength="200"
+                    placeholder="e.g. How AI is transforming modern education"
+                    autocomplete="off"
+                    required
+                  >
+                  <span class="input-limit">200 max</span>
+                </div>
+
+                <div class="suggestion-row">
+                  <span class="suggestion-label">EXPLORE IDEAS</span>
+                  <button type="button" class="chip" data-topic="Impact of Artificial Intelligence in Healthcare">AI in Healthcare <span>↗</span></button>
+                  <button type="button" class="chip" data-topic="Renewable Energy and the Future of Cities">Renewable Energy <span>↗</span></button>
+                  <button type="button" class="chip" data-topic="Remote Work and Productivity">Remote Work <span>↗</span></button>
+                </div>
+
+                <div class="form-footer">
+                  <span class="form-note"><span class="tiny-spark">✦</span> Five specialized agents. One cohesive report.</span>
+                  <button id="generate-btn" type="submit" class="btn primary">
+                    <span>Generate content</span><b>↗</b>
+                  </button>
+                </div>
+                <p id="error" class="error" role="alert" hidden></p>
+              </form>
+            </section>
+
+            <section id="progress" class="panel progress-panel" hidden aria-live="polite">
+              <div class="progress-heading">
+                <div>
+                  <div class="section-kicker">LIVE WORKFLOW</div>
+                  <h2>Your crew is working</h2>
+                  <p>Your specialists are processing the topic.</p>
+                </div>
+                <span class="working-indicator"><i></i> IN PROGRESS</span>
+              </div>
+
+              <ol class="agent-progress">
+                <li class="step">
+                  <span class="agent-symbol research-symbol">⌕</span>
+                  <div><strong>Research Agent</strong><small>Gathering key findings and insights</small></div>
+                  <span class="step-status">Waiting</span>
+                </li>
+                <li class="step">
+                  <span class="agent-symbol strategy-symbol">⌘</span>
+                  <div><strong>Content Strategist</strong><small>Building the content structure</small></div>
+                  <span class="step-status">Waiting</span>
+                </li>
+                <li class="step">
+                  <span class="agent-symbol writer-symbol">✎</span>
+                  <div><strong>Content Writer</strong><small>Drafting your article</small></div>
+                  <span class="step-status">Waiting</span>
+                </li>
+                <li class="step">
+                  <span class="agent-symbol editor-symbol">✓</span>
+                  <div><strong>Editor &amp; Fact-Checker</strong><small>Reviewing clarity and factual claims</small></div>
+                  <span class="step-status">Waiting</span>
+                </li>
+                <li class="step">
+                  <span class="agent-symbol seo-symbol">⌁</span>
+                  <div><strong>SEO Specialist</strong><small>Preparing search metadata</small></div>
+                  <span class="step-status">Waiting</span>
+                </li>
+              </ol>
+            </section>
+          </div>
+
+          <aside class="right-column" id="agents">
+            <section class="panel agents-panel">
+              <div class="side-panel-head">
+                <div>
+                  <div class="section-kicker">YOUR TEAM</div>
+                  <h3>Meet the agents</h3>
+                </div>
+                <span class="agent-total">05</span>
+              </div>
+
+              <div class="agent-list">
+                <div class="agent-mini">
+                  <span class="mini-icon research-symbol">⌕</span>
+                  <div><strong>Research Agent</strong><small>Finds key insights</small></div>
+                  <span class="online-dot"></span>
+                </div>
+                <div class="agent-mini">
+                  <span class="mini-icon strategy-symbol">⌘</span>
+                  <div><strong>Content Strategist</strong><small>Plans the narrative</small></div>
+                  <span class="online-dot"></span>
+                </div>
+                <div class="agent-mini">
+                  <span class="mini-icon writer-symbol">✎</span>
+                  <div><strong>Content Writer</strong><small>Creates the article</small></div>
+                  <span class="online-dot"></span>
+                </div>
+                <div class="agent-mini">
+                  <span class="mini-icon editor-symbol">✓</span>
+                  <div><strong>Editor &amp; Fact-Checker</strong><small>Refines and reviews</small></div>
+                  <span class="online-dot"></span>
+                </div>
+                <div class="agent-mini">
+                  <span class="mini-icon seo-symbol">⌁</span>
+                  <div><strong>SEO Specialist</strong><small>Optimizes for search</small></div>
+                  <span class="online-dot"></span>
+                </div>
+              </div>
+
+              <div class="team-foot"><span>✳</span> Five skills. One workflow.</div>
+            </section>
+
+            <section class="workflow-card">
+              <div class="workflow-icon">↗</div>
+              <div class="section-kicker">THE PROCESS</div>
+              <h3>From first thought to final draft.</h3>
+              <p>A connected workflow designed to keep your content clear, useful, and consistent.</p>
+              <div class="workflow-line">
+                <span>01 Research</span><i></i><span>05 Publish-ready</span>
+              </div>
+            </section>
+          </aside>
+        </section>
+
+        <section id="results" class="panel results-panel" hidden>
+          <div class="results-top">
+            <div>
+              <div class="section-kicker">YOUR WORK IS READY</div>
+              <h2 id="result-title">Your report</h2>
+              <p id="result-meta" class="muted"></p>
+            </div>
+            <div class="result-actions">
+              <button id="copy-btn" class="btn secondary" type="button">▢ <span>Copy</span></button>
+              <button id="download-btn" class="btn secondary" type="button">↓ <span>Download .md</span></button>
+            </div>
+          </div>
+
+          <nav class="tabs" role="tablist">
+            <button class="tab active" data-tab="report" role="tab" aria-selected="true">Full report</button>
+            <button class="tab" data-tab="research" role="tab" aria-selected="false">Research</button>
+            <button class="tab" data-tab="outline" role="tab" aria-selected="false">Outline</button>
+            <button class="tab" data-tab="article" role="tab" aria-selected="false">Article</button>
+            <button class="tab" data-tab="review" role="tab" aria-selected="false">Editor &amp; Facts</button>
+            <button class="tab" data-tab="seo" role="tab" aria-selected="false">SEO</button>
+          </nav>
+
+          <article id="panel" class="markdown-body"></article>
+        </section>
+
+        <footer class="footer">
+          <span>CONTENT CREW</span>
+          <span>Powered by CrewAI · Flask · GitHub Actions</span>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
