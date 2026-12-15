@@ -183,10 +183,15 @@ def _kickoff_with_retry(crew, attempts: int = 4):
         try:
             return crew.kickoff()
         except Exception as exc:
-            is_rate_limit = "rate limit" in str(exc).lower() or "ratelimit" in type(exc).__name__.lower()
-            if not is_rate_limit or attempt == attempts:
+                        message = str(exc).lower()
+        is_retryable = (
+                "rate limit" in message
+                or "ratelimit" in type(exc).__name__.lower()
+                or "tool_use_failed" in message
+            )
+        if not is_retryable or attempt == attempts:
                 raise
-            time.sleep(20 * attempt)  # wait 20s, then 40s, then 60s
+        time.sleep(20 * attempt)  # wait 20s, then 40s, then 60s
 
 
 def _raw(task) -> str:
