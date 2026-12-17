@@ -1,11 +1,10 @@
 
-"""Optimized 5-agent Content Crew AI pipeline for Vercel."""
+"""Optimized 5-agent Content Crew AI pipeline."""
 
 from __future__ import annotations
 
 import os
 import re
-import time
 import logging
 from pathlib import Path
 from datetime import datetime, timezone
@@ -13,7 +12,7 @@ from datetime import datetime, timezone
 logger = logging.getLogger(__name__)
 
 # ==========================================
-# VERCEL WRITABLE STORAGE
+# VERCEL STORAGE CONFIGURATION
 # ==========================================
 
 if os.getenv("VERCEL"):
@@ -23,13 +22,13 @@ if os.getenv("VERCEL"):
     os.environ["XDG_CONFIG_HOME"] = "/tmp/.config"
     os.environ["XDG_CACHE_HOME"] = "/tmp/.cache"
 
-    for directory in (
+    for folder in [
         "/tmp/crewai",
         "/tmp/.local/share",
         "/tmp/.config",
         "/tmp/.cache",
-    ):
-        Path(directory).mkdir(parents=True, exist_ok=True)
+    ]:
+        Path(folder).mkdir(parents=True, exist_ok=True)
 
 
 # ==========================================
@@ -37,13 +36,13 @@ if os.getenv("VERCEL"):
 # ==========================================
 
 MAX_TOPIC_LENGTH = 200
-DEFAULT_MODEL = "groq/llama-3.3-70b-versatile"
 
-MAX_RETRIES = 2
-MAX_OUTPUT_TOKENS = 700
+DEFAULT_MODEL = "groq/openai/gpt-oss-20b"
+
+MAX_OUTPUT_TOKENS = 450
 
 
-def has_api_key() -> bool:
+def has_api_key():
     return bool(
         os.getenv("GROQ_API_KEY")
         or os.getenv("OPENAI_API_KEY")
@@ -59,12 +58,10 @@ def run_pipeline(topic: str) -> dict:
     topic = topic.strip()
 
     if not topic:
-        raise ValueError("Topic cannot be empty.")
+        raise ValueError("Please enter a topic.")
 
     if len(topic) > MAX_TOPIC_LENGTH:
-        raise ValueError(
-            f"Topic must be under {MAX_TOPIC_LENGTH} characters."
-        )
+        raise ValueError("Topic is too long.")
 
     if has_api_key():
         sections = _run_crewai(topic)
@@ -73,37 +70,45 @@ def run_pipeline(topic: str) -> dict:
         sections = _demo_sections(topic)
         mode = "demo"
 
-    report = _assemble_report(topic, sections)
-
     return {
         "topic": topic,
         "mode": mode,
         "generated_at": datetime.now(
             timezone.utc
         ).isoformat(timespec="seconds"),
-        "report": report,
+        "report": _assemble_report(topic, sections),
         **sections,
     }
 
 
 # ==========================================
-# RATE LIMIT HANDLING
+# RATE LIMIT ERROR HELPER
 # ==========================================
 
-def _wait_time(error: Exception, attempt: int) -> int:
+def _rate_limit_message(error: Exception) -> str:
 
     message = str(error)
 
     match = re.search(
         r"try again in ([\d.]+)s",
         message,
-        re.IGNORECASE
+        re.IGNORECASE,
     )
 
     if match:
-        return min(int(float(match.group(1))) + 3, 65)
+        seconds = round(float(match.group(1))) + 3
 
-    return 15 * (attempt + 1)
+        return (
+            "Groq API rate limit reached. "
+            f"Please wait approximately {seconds} seconds "
+            "before generating again. "
+            "Your API quota is shared across requests."
+        )
+
+    return (
+        "Groq API rate limit reached. "
+        "Please wait before trying again."
+    )
 
 
 def _is_rate_limit(error: Exception) -> bool:
@@ -111,20 +116,20 @@ def _is_rate_limit(error: Exception) -> bool:
     message = str(error).lower()
 
     return any(
-        keyword in message
-        for keyword in (
+        word in message
+        for word in [
             "ratelimit",
             "rate limit",
             "rate_limit_exceeded",
             "tokens per minute",
             "tpm",
-            "too many requests",
-        )
+            "429",
+        ]
     )
 
 
 # ==========================================
-# LIVE CREWAI PIPELINE
+# LIVE MODE - FIVE AI AGENTS
 # ==========================================
 
 def _run_crewai(topic: str) -> dict:
@@ -133,12 +138,13 @@ def _run_crewai(topic: str) -> dict:
 
     model_name = os.getenv(
         "MODEL_NAME",
-        DEFAULT_MODEL
-    )
+        DEFAULT_MODEL,
+    ).strip()
 
+    # Use the configured Groq model.
     llm = LLM(
         model=model_name,
-        temperature=0.3,
+        temperature=0.2,
         max_tokens=MAX_OUTPUT_TOKENS,
     )
 
@@ -147,11 +153,11 @@ def _run_crewai(topic: str) -> dict:
     # --------------------------------------
 
     researcher = Agent(
-        role="Research Agent",
-        goal="Find useful and accurate information about the topic.",
+        role="AI Research Analyst",
+        goal="Find the most important information about the topic.",
         backstory=(
-            "You are a focused research analyst. "
-            "You produce concise, factual research summaries."
+            "You are an analytical researcher. "
+            "You identify useful facts, benefits and challenges."
         ),
         llm=llm,
         allow_delegation=False,
@@ -160,15 +166,15 @@ def _run_crewai(topic: str) -> dict:
     )
 
     # --------------------------------------
-    # AGENT 2: CONTENT STRATEGIST
+    # AGENT 2: STRATEGIST
     # --------------------------------------
 
     strategist = Agent(
         role="Content Strategist",
-        goal="Create a practical and engaging article outline.",
+        goal="Create a focused and engaging content outline.",
         backstory=(
-            "You are an expert content strategist "
-            "who organizes information into clear sections."
+            "You organize research into clear content structures "
+            "for the intended audience."
         ),
         llm=llm,
         allow_delegation=False,
@@ -177,15 +183,15 @@ def _run_crewai(topic: str) -> dict:
     )
 
     # --------------------------------------
-    # AGENT 3: CONTENT WRITER
+    # AGENT 3: WRITER
     # --------------------------------------
 
     writer = Agent(
-        role="Content Writer",
-        goal="Write an engaging and informative article.",
+        role="Professional Content Writer",
+        goal="Create an informative and engaging article.",
         backstory=(
-            "You are a professional writer who creates "
-            "clear, natural and reader-friendly content."
+            "You write natural, clear and well-structured articles "
+            "that readers can easily understand."
         ),
         llm=llm,
         allow_delegation=False,
@@ -199,10 +205,10 @@ def _run_crewai(topic: str) -> dict:
 
     editor = Agent(
         role="Editor and Fact Checker",
-        goal="Improve article quality and identify unsupported claims.",
+        goal="Review content quality and identify unsupported claims.",
         backstory=(
-            "You are a professional editor who checks "
-            "grammar, clarity and factual consistency."
+            "You are a careful editor specializing in grammar, "
+            "clarity and factual consistency."
         ),
         llm=llm,
         allow_delegation=False,
@@ -218,8 +224,8 @@ def _run_crewai(topic: str) -> dict:
         role="SEO Specialist",
         goal="Create effective SEO metadata and keywords.",
         backstory=(
-            "You are an SEO specialist who creates "
-            "search-friendly titles, descriptions and keywords."
+            "You specialize in search-friendly titles, "
+            "descriptions and relevant keywords."
         ),
         llm=llm,
         allow_delegation=False,
@@ -233,15 +239,15 @@ def _run_crewai(topic: str) -> dict:
 
     research_task = Task(
         description=(
-            f"Research: {topic}\n\n"
+            f"Research this topic: {topic}\n\n"
             "Provide exactly 4 important findings. "
-            "Each finding must have a short explanation. "
-            "Include benefits, risks and relevant examples. "
+            "Include benefits, challenges and useful examples. "
             "Do not invent statistics. "
-            "Keep the entire response under 180 words."
+            "Use short bullet points. "
+            "Maximum 100 words."
         ),
         expected_output=(
-            "Four concise research findings with benefits and risks."
+            "Four concise research findings."
         ),
         agent=researcher,
     )
@@ -254,12 +260,12 @@ def _run_crewai(topic: str) -> dict:
         description=(
             f"Create a content strategy for: {topic}\n\n"
             "Use the research findings. "
-            "Identify the target audience, article angle "
-            "and exactly 4 article sections. "
-            "Keep the response under 120 words."
+            "Identify the target audience, content angle "
+            "and exactly 4 article headings. "
+            "Maximum 80 words."
         ),
         expected_output=(
-            "A short content strategy and four-section outline."
+            "Target audience, content angle and four headings."
         ),
         agent=strategist,
         context=[research_task],
@@ -271,16 +277,15 @@ def _run_crewai(topic: str) -> dict:
 
     writing_task = Task(
         description=(
-            f"Write an informative article about: {topic}\n\n"
-            "Follow the research and outline. "
-            "Include an introduction, 3-4 main headings "
+            f"Write an article about: {topic}\n\n"
+            "Follow the research and content outline. "
+            "Include an introduction, 3 main headings "
             "and a conclusion. "
-            "Write approximately 350-450 words. "
-            "Avoid repeating information. "
-            "Do not invent facts or statistics."
+            "Write approximately 250-300 words. "
+            "Avoid repetition and unsupported statistics."
         ),
         expected_output=(
-            "A complete article in Markdown with title, headings "
+            "Complete Markdown article with title, headings "
             "and conclusion."
         ),
         agent=writer,
@@ -293,19 +298,19 @@ def _run_crewai(topic: str) -> dict:
 
     editing_task = Task(
         description=(
-            "Review the article and research. "
-            "Check grammar, clarity and factual consistency. "
-            "Return a corrected article in full. "
-            "After it, add a short Fact-Check section "
-            "with up to 3 findings. "
-            "Mark each as Supported or Needs Source. "
-            "Keep the response concise."
+            "Review the article for grammar, clarity and consistency. "
+            "Do NOT rewrite the entire article. "
+            "Return only:\n"
+            "1. Three short editorial observations.\n"
+            "2. Up to three fact-check observations.\n"
+            "Use Supported or Needs Source labels where appropriate. "
+            "Maximum 100 words."
         ),
         expected_output=(
-            "Corrected article followed by a concise Fact-Check."
+            "Short editorial review and fact-check observations."
         ),
         agent=editor,
-        context=[research_task, writing_task],
+        context=[writing_task],
     )
 
     # ======================================
@@ -314,19 +319,19 @@ def _run_crewai(topic: str) -> dict:
 
     seo_task = Task(
         description=(
-            f"Create SEO metadata for: {topic}\n\n"
+            f"Generate SEO metadata for: {topic}\n\n"
             "Provide:\n"
             "1. SEO title under 60 characters.\n"
             "2. Meta description under 160 characters.\n"
-            "3. Exactly 6 keywords.\n"
-            "4. Exactly 4 suggested headings.\n"
-            "Keep the response under 120 words."
+            "3. Six relevant keywords.\n"
+            "4. Four suggested article headings.\n"
+            "Maximum 100 words."
         ),
         expected_output=(
-            "SEO title, meta description, keywords and headings."
+            "SEO title, meta description, six keywords "
+            "and four suggested headings."
         ),
         agent=seo,
-        context=[editing_task],
     )
 
     # ======================================
@@ -350,37 +355,22 @@ def _run_crewai(topic: str) -> dict:
         ],
         process=Process.sequential,
         verbose=False,
+        max_rpm=5,
     )
 
-    # Retry on temporary rate limits.
-    # Note: retrying kickoff can repeat already completed tasks.
+    try:
+        crew.kickoff()
 
-    for attempt in range(MAX_RETRIES + 1):
+    except Exception as error:
 
-        try:
-            crew.kickoff()
-            break
+        logger.exception("CrewAI generation failed")
 
-        except Exception as error:
+        if _is_rate_limit(error):
+            raise RuntimeError(
+                _rate_limit_message(error)
+            ) from error
 
-            if not _is_rate_limit(error):
-                raise
-
-            if attempt >= MAX_RETRIES:
-                raise RuntimeError(
-                    "Groq rate limit is still active. "
-                    "Please wait a little and generate again. "
-                    f"Original error: {error}"
-                ) from error
-
-            wait = _wait_time(error, attempt)
-
-            logger.warning(
-                "Groq rate limit. Retrying after %s seconds.",
-                wait
-            )
-
-            time.sleep(wait)
+        raise
 
     return {
         "research": _raw(research_task),
@@ -392,7 +382,7 @@ def _run_crewai(topic: str) -> dict:
 
 
 # ==========================================
-# TASK OUTPUT HELPER
+# OUTPUT HELPER
 # ==========================================
 
 def _raw(task) -> str:
@@ -400,7 +390,7 @@ def _raw(task) -> str:
     output = getattr(task, "output", None)
 
     if output is None:
-        return ""
+        return "No output generated."
 
     return str(
         getattr(output, "raw", output)
@@ -415,44 +405,40 @@ def _demo_sections(topic: str) -> dict:
 
     return {
         "research": (
-            f"## Key Findings: {topic}\n\n"
-            f"- **Core impact:** {topic} is influencing its industry.\n"
-            "- **Efficiency:** Automation can reduce repetitive work.\n"
-            "- **Quality:** Better processes can improve consistency.\n"
-            "- **Benefits:** New opportunities for innovation and growth.\n"
-            "- **Risks:** Privacy, bias and implementation challenges.\n"
-            "- **Future:** Responsible adoption remains important.\n"
-            "*Demo mode: Connect an API key for live AI research.*"
+            f"## Research Findings: {topic}\n\n"
+            "- Important industry developments.\n"
+            "- Key benefits and opportunities.\n"
+            "- Current applications and examples.\n"
+            "- Challenges and future possibilities.\n"
+            "*Demo mode: Live AI research requires an API key.*"
         ),
 
         "outline": (
-            f"## Outline: {topic}\n\n"
-            "**Target Audience:** Students and professionals.\n\n"
-            "**Content Angle:** Practical benefits and future opportunities.\n\n"
+            f"## Content Strategy: {topic}\n\n"
+            "**Audience:** Students and professionals.\n"
+            "**Angle:** Practical benefits and future opportunities.\n\n"
             "1. Introduction\n"
             "2. Current Applications\n"
             "3. Benefits and Challenges\n"
-            "4. Future Outlook and Conclusion"
+            "4. Future Outlook"
         ),
 
         "article": (
             f"# {topic}: Opportunities and Future Outlook\n\n"
             "## Introduction\n\n"
-            f"{topic} is becoming an important area of discussion. "
-            "Understanding its applications and challenges helps "
-            "people make better decisions.\n\n"
+            f"{topic} is an important subject with growing relevance. "
+            "Understanding its applications helps people make informed decisions.\n\n"
             "## Current Applications\n\n"
-            "Organizations explore new methods to improve workflows, "
-            "support decision-making and solve practical problems.\n\n"
+            "Different organizations explore new approaches to improve "
+            "workflows, solve problems and support better decisions.\n\n"
             "## Benefits and Challenges\n\n"
-            "Efficiency, innovation and accessibility are potential benefits. "
-            "However, privacy, fairness and responsible implementation "
-            "require careful attention.\n\n"
+            "Innovation and efficiency create opportunities. However, "
+            "responsible implementation, privacy and quality remain important.\n\n"
             "## Future Outlook\n\n"
-            "The future depends on responsible development, "
-            "continuous learning and measurable results.\n\n"
+            "Continuous improvement, learning and responsible adoption "
+            "will shape future developments.\n\n"
             "## Conclusion\n\n"
-            f"{topic} offers opportunities when implemented thoughtfully."
+            f"{topic} offers opportunities when applied thoughtfully."
         ),
 
         "review": (
@@ -460,18 +446,17 @@ def _demo_sections(topic: str) -> dict:
             "- Clarity: Good.\n"
             "- Grammar: Reviewed.\n"
             "- Consistency: Maintained.\n\n"
-            "## Fact-Check\n\n"
+            "## Fact Check\n\n"
             "- General observations: Needs Source.\n"
-            "- Specific statistics: Not provided.\n"
-            "*Demo mode: Live editorial review requires an API key.*"
+            "- Specific statistics: Not provided."
         ),
 
         "seo": (
-            f"**SEO Title:** {topic}: Benefits and Future Outlook\n\n"
-            f"**Meta Description:** Explore {topic}, its applications, "
-            "benefits, challenges and future opportunities.\n\n"
+            f"**SEO Title:** {topic}: Benefits and Future\n\n"
+            f"**Meta Description:** Discover {topic}, its applications, "
+            "benefits, challenges and future possibilities.\n\n"
             f"**Keywords:** {topic}, innovation, technology, "
-            "future trends, digital growth, analysis\n\n"
+            "future trends, analysis, development\n\n"
             "**Suggested Headings:**\n"
             "- Current Applications\n"
             "- Key Benefits\n"
