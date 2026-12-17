@@ -39,7 +39,7 @@ MAX_TOPIC_LENGTH = 200
 
 DEFAULT_MODEL = "groq/openai/gpt-oss-20b"
 
-MAX_OUTPUT_TOKENS = 450
+MAX_OUTPUT_TOKENS = 2048
 
 
 def has_api_key():
@@ -143,10 +143,11 @@ def _run_crewai(topic: str) -> dict:
 
     # Use the configured Groq model.
     llm = LLM(
-        model=model_name,
-        temperature=0.2,
-        max_tokens=MAX_OUTPUT_TOKENS,
-    )
+    model=model_name,
+    temperature=0.6,
+    max_tokens=MAX_OUTPUT_TOKENS,
+    reasoning_effort="low",
+)
 
     # --------------------------------------
     # AGENT 1: RESEARCHER
